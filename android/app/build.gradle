@@ -21,8 +21,8 @@ android {
         applicationId "com.daktarinyumbanidoctorapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 22005
-        versionName "8.2"
+        versionCode 22007
+        versionName "8.4"
     }
 
     signingConfigs {

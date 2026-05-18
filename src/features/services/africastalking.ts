@@ -1,13 +1,24 @@
 import axios from 'axios';
-import {AT_USERNAME, AT_API_KEY, AT_BASE_URL} from '@env';
+import {
+  AT_USERNAME,
+  AT_API_KEY,
+  AT_BASE_URL,
+  AT_SENDER_ID,
+} from '@env';
 
 export const sendSMS = async (phone: string, message: string) => {
   try {
-    const body = `username=${encodeURIComponent(
-      AT_USERNAME,
-    )}&to=${encodeURIComponent(phone)}&message=${encodeURIComponent(message)}`;
+    const body = new URLSearchParams();
 
-    const response = await axios.post(AT_BASE_URL, body, {
+    body.append('username', AT_USERNAME);
+    body.append('to', phone);
+    body.append('message', message);
+
+    if (AT_SENDER_ID) {
+      body.append('from', AT_SENDER_ID);
+    }
+
+    const response = await axios.post(AT_BASE_URL, body.toString(), {
       headers: {
         apikey: AT_API_KEY,
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -18,31 +29,46 @@ export const sendSMS = async (phone: string, message: string) => {
 
     const result = response.data;
 
-    if (
-      result?.SMSMessageData?.Recipients &&
-      result.SMSMessageData.Recipients.length > 0
-    ) {
-      const failed = result.SMSMessageData.Recipients.filter(
-        (r: any) => r.status !== 'Success',
-      );
+    console.log('AFRICASTALKING RESPONSE:', result);
 
-      if (failed.length) {
-        return {success: false, error: failed};
-      }
+    const recipients = result?.SMSMessageData?.Recipients;
 
-      return {success: true};
+    if (!Array.isArray(recipients) || recipients.length === 0) {
+      return {
+        success: false,
+        error: "Invalid Africa's Talking response",
+        data: result,
+      };
     }
 
-    return {success: false, error: "Invalid Africa's Talking response"};
+    const failed = recipients.filter((recipient: any) => {
+      const status = String(recipient?.status || '').toLowerCase();
+
+      return status !== 'success' && status !== 'sent' && status !== 'queued';
+    });
+
+    if (failed.length > 0) {
+      return {
+        success: false,
+        error: failed,
+        data: result,
+      };
+    }
+
+    return {
+      success: true,
+      data: result,
+    };
   } catch (error: any) {
-    console.log(
-      'AFRICASTALKING ERROR:',
-      error?.response?.data || error.message,
-    );
+    console.log('AFRICASTALKING ERROR:', {
+      message: error?.message,
+      status: error?.response?.status,
+      data: error?.response?.data,
+    });
 
     return {
       success: false,
-      error: error?.response?.data || error.message,
+      error: error?.response?.data || error?.message || 'SMS request failed',
     };
   }
 };

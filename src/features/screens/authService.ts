@@ -15,7 +15,8 @@ export interface SetPasswordResponse {
 export const setPassword = async (
   data: SetPasswordPayload,
 ): Promise<SetPasswordResponse> => {
-  try {
+
+  try { 
     const response = await axios.post(`${API_URL}/auth/set-password`, data, {
       headers: {
         Accept: 'application/json',

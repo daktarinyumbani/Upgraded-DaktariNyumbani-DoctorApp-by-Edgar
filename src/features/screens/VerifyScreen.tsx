@@ -1,20 +1,38 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState, useCallback} from 'react';
 import {
   SafeAreaView,
-  Text,
   View,
   TextInput,
   TouchableOpacity,
   Alert,
   StyleSheet,
+  ScrollView,
+  NativeSyntheticEvent,
+  TextInputKeyPressEventData,
 } from 'react-native';
 
 import {Container} from '../../components/Container';
 import {BasicView} from '../../components/BasicView';
 import Button from '../../components/Button';
-import {colors} from '../../utils/colors';
-import {globalStyles} from '../../style/global';
+import TextView from '../../components/TextView';
 import {sendOTP} from '../services/otpService';
+
+const palette = {
+  primaryBlue: '#1D4ED8',
+  deepBlue: '#163EAA',
+  lightBlue: '#EAF2FF',
+  softBlue: '#F4F8FF',
+  primaryOrange: '#F97316',
+  deepOrange: '#EA580C',
+  lightOrange: '#FFF1E8',
+  softOrange: '#FFF7F2',
+  white: '#FFFFFF',
+  background: '#F7FAFF',
+  textDark: '#102A43',
+  textMuted: '#6B7A90',
+  border: '#E6EDF7',
+  errorText: '#DC2626',
+};
 
 const VerifyScreen = ({route, navigation}: any) => {
   const {phone, nextPage, otp} = route.params;
@@ -38,38 +56,55 @@ const VerifyScreen = ({route, navigation}: any) => {
     return () => clearInterval(interval);
   }, [timer]);
 
-  const handleChange = (text: string, index: number) => {
-    if (text.length > 1) {
-      return;
-    }
+  const handleChange = useCallback(
+    (text: string, index: number) => {
+      const cleanText = text.replace(/\D/g, '');
 
-    const updated = [...code];
-    updated[index] = text;
-    setCode(updated);
+      if (cleanText.length > 1) {
+        return;
+      }
 
-    if (text && index < code.length - 1) {
-      inputs.current[index + 1]?.focus();
-    }
-  };
+      const updated = [...code];
+      updated[index] = cleanText;
+      setCode(updated);
 
-  const handleVerify = () => {
+      if (cleanText && index < code.length - 1) {
+        inputs.current[index + 1]?.focus();
+      }
+    },
+    [code],
+  );
+
+  const handleKeyPress = useCallback(
+    (
+      e: NativeSyntheticEvent<TextInputKeyPressEventData>,
+      index: number,
+    ) => {
+      if (e.nativeEvent.key === 'Backspace' && !code[index] && index > 0) {
+        inputs.current[index - 1]?.focus();
+      }
+    },
+    [code],
+  );
+
+  const handleVerify = useCallback(() => {
     const userCode = code.join('');
 
     if (userCode.length !== 6) {
-      Alert.alert('Invalid Code', 'Please enter all 6 digits.');
+      Alert.alert('Invalid Code', 'Please enter the full 6-digit verification code.');
       return;
     }
 
     if (userCode !== generatedOtp) {
-      Alert.alert('Incorrect Code', 'The code you entered is not correct.');
+      Alert.alert('Incorrect Code', 'The verification code you entered is not correct.');
       return;
     }
 
     navigation.navigate(nextPage, {phone});
-  };
+  }, [code, generatedOtp, navigation, nextPage, phone]);
 
-  const handleResend = async () => {
-    if (timer > 0) {
+  const handleResend = useCallback(async () => {
+    if (timer > 0 || loading) {
       return;
     }
 
@@ -79,72 +114,116 @@ const VerifyScreen = ({route, navigation}: any) => {
       const res = await sendOTP(phone);
 
       if (!res.success) {
-        Alert.alert('Failed', 'Unable to resend code. Try again later.');
+        Alert.alert('Failed', 'Unable to resend the code right now. Please try again later.');
         return;
       }
 
       setGeneratedOtp(res.otp);
+      setCode(['', '', '', '', '', '']);
       setTimer(60);
 
-      Alert.alert(
-        'New Code Sent',
-        'Check your SMS for the new verification code.',
-      );
+      Alert.alert('Code Sent', 'A new verification code has been sent to your phone.');
+      inputs.current[0]?.focus();
     } catch (error) {
-      Alert.alert('Failed', 'Unable to resend code. Try again later.');
+      Alert.alert('Failed', 'Unable to resend the code right now. Please try again later.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [timer, loading, phone]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <Container>
-        <View style={[globalStyles.centerView, globalStyles.marginTop20]}>
-          <Text style={globalStyles.largeHeading}>Verify Code</Text>
-        </View>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        <Container>
+          <View style={styles.heroCard}>
+            <TextView fontSize={14} color="#DCE8FF" align="center">
+              Verification
+            </TextView>
+            <TextView type="semiBold" fontSize={27} color={palette.white} align="center">
+              Verify Code
+            </TextView>
+            <TextView fontSize={13} color="#DCE8FF" align="center">
+              Enter the 6-digit code sent to your phone number
+            </TextView>
+          </View>
 
-        <View style={[globalStyles.centerView, globalStyles.marginTop20]}>
-          <Text style={styles.infoText}>Enter the 6-digit code sent to:</Text>
-          <Text style={styles.phoneText}>+{phone}</Text>
-        </View>
+          <View style={styles.formCard}>
+            <View style={styles.phoneInfoCard}>
+              <TextView fontSize={13} color={palette.textMuted} align="center">
+                Verification code sent to
+              </TextView>
+              <TextView
+                fontSize={18}
+                type="semiBold"
+                color={palette.textDark}
+                align="center"
+                style={styles.phoneText}>
+                +{phone}
+              </TextView>
+            </View>
 
-        <View style={styles.otpContainer}>
-          {code.map((digit, index) => (
-            <TextInput
-              key={index}
-              ref={ref => {
-                inputs.current[index] = ref;
-              }}
-              value={digit}
-              onChangeText={text => handleChange(text, index)}
-              keyboardType="number-pad"
-              maxLength={1}
-              style={styles.otpInput}
-            />
-          ))}
-        </View>
+            <BasicView>
+              <TextView
+                fontSize={14}
+                type="semiBold"
+                color={palette.textDark}
+                style={styles.label}>
+                Enter Code
+              </TextView>
+              <TextView fontSize={12} color={palette.textMuted} style={styles.helperText}>
+                Type the 6 digits exactly as received by SMS
+              </TextView>
 
-        <BasicView style={globalStyles.marginTop30}>
-          <Button title="Verify" onPress={handleVerify} />
-        </BasicView>
+              <View style={styles.otpContainer}>
+                {code.map((digit, index) => (
+                  <TextInput
+                    key={index}
+                    ref={ref => {
+                      inputs.current[index] = ref;
+                    }}
+                    value={digit}
+                    onChangeText={text => handleChange(text, index)}
+                    onKeyPress={e => handleKeyPress(e, index)}
+                    keyboardType="number-pad"
+                    maxLength={1}
+                    style={[
+                      styles.otpInput,
+                      digit ? styles.otpInputFilled : undefined,
+                    ]}
+                    placeholderTextColor="#94A3B8"
+                    autoFocus={index === 0}
+                  />
+                ))}
+              </View>
+            </BasicView>
 
-        <View style={[globalStyles.centerView, globalStyles.marginTop20]}>
-          {timer > 0 ? (
-            <Text style={styles.resendTimerText}>Resend code in {timer}s</Text>
-          ) : (
-            <TouchableOpacity onPress={handleResend} disabled={loading}>
-              <Text
-                style={[
-                  styles.resendButtonText,
-                  loading && styles.resendButtonTextDisabled,
-                ]}>
-                Resend Code
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </Container>
+            <BasicView style={styles.buttonWrap}>
+              <Button title="Verify" onPress={handleVerify} />
+            </BasicView>
+
+            <View style={styles.resendSection}>
+              {timer > 0 ? (
+                <TextView fontSize={13} color={palette.textMuted} align="center">
+                  Resend code in <TextView type="semiBold">{timer}s</TextView>
+                </TextView>
+              ) : (
+                <TouchableOpacity onPress={handleResend} disabled={loading}>
+                  <TextView
+                    fontSize={14}
+                    type="semiBold"
+                    color={loading ? '#94A3B8' : palette.primaryOrange}
+                    align="center">
+                    {loading ? 'Resending...' : 'Resend Code'}
+                  </TextView>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </Container>
+      </ScrollView>
     </SafeAreaView>
   );
 };
@@ -152,41 +231,82 @@ const VerifyScreen = ({route, navigation}: any) => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.white,
+    backgroundColor: palette.background,
   },
-  infoText: {
-    fontSize: 16,
-    color: colors.darkGrey,
+  scrollContent: {
+    flexGrow: 1,
+    backgroundColor: palette.background,
+    paddingBottom: 28,
+  },
+  heroCard: {
+    marginTop: 16,
+    backgroundColor: palette.primaryBlue,
+    borderRadius: 24,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  formCard: {
+    marginTop: 20,
+    backgroundColor: palette.white,
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: palette.border,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  phoneInfoCard: {
+    backgroundColor: palette.softBlue,
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#E9F0FA',
+    marginBottom: 18,
   },
   phoneText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginTop: 5,
+    marginTop: 4,
+  },
+  label: {
+    marginTop: 4,
+  },
+  helperText: {
+    marginTop: 4,
+    marginBottom: 14,
   },
   otpContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 40,
-    paddingHorizontal: 20,
+    gap: 8,
   },
   otpInput: {
-    width: 50,
-    height: 55,
-    borderWidth: 1,
-    borderColor: colors.alsoGrey,
-    borderRadius: 10,
+    flex: 1,
+    height: 58,
+    borderWidth: 1.5,
+    borderColor: '#D9E5F4',
+    borderRadius: 16,
     textAlign: 'center',
-    fontSize: 20,
+    fontSize: 22,
+    color: palette.textDark,
+    backgroundColor: palette.white,
   },
-  resendTimerText: {
-    color: colors.darkGrey,
+  otpInputFilled: {
+    borderColor: palette.primaryBlue,
+    backgroundColor: '#F8FBFF',
   },
-  resendButtonText: {
-    color: colors.alsoGrey,
-    fontWeight: 'bold',
+  buttonWrap: {
+    marginTop: 26,
   },
-  resendButtonTextDisabled: {
-    color: colors.lightGrey,
+  resendSection: {
+    marginTop: 22,
+    alignItems: 'center',
   },
 });
 
